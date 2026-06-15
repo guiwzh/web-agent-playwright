@@ -21,7 +21,7 @@ export const config = {
   llm: {
     baseUrl: process.env.LLM_BASE_URL ?? 'https://api.deepseek.com',
     apiKey: process.env.LLM_API_KEY ?? '',
-    model: process.env.LLM_MODEL ?? 'deepseek-chat',
+    model: process.env.LLM_MODEL ?? 'deepseek-v4-pro',
   },
 
   agent: {

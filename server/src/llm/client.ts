@@ -29,9 +29,12 @@ class LlmClient {
       const r = await this.client.chat.completions.create({
         model: this.model,
         messages: [{ role: 'user', content: '回复两个字:OK' }],
-        max_tokens: 16,
+        max_tokens: 64,
       });
-      return { ok: true, model: this.model, reply: r.choices[0]?.message?.content?.trim() ?? '' };
+      const msg = r.choices[0]?.message as { content?: string; reasoning_content?: string } | undefined;
+      // 兼容"推理型"模型:正文为空时退回 reasoning_content,确认它确实在产出
+      const reply = (msg?.content?.trim() || msg?.reasoning_content?.trim() || '').slice(0, 60);
+      return { ok: true, model: this.model, reply };
     } catch (e) {
       return { ok: false, model: this.model, error: e instanceof Error ? e.message : String(e) };
     }

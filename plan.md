@@ -79,6 +79,13 @@
 >
 > 💡 **参考实现** :Playwright 官方 MCP 是开源的,内部就是"a11y 树 + ref"这套机制——可读它怎么生成 ref、怎么裁剪,作为你手写 Observer 的参照(读它当参考 ≠ 用它,不冲突"亲手实现"的叙事)。
 
+> 📌 **实施记录(2026-06-16)· 模型选定 `deepseek-v4-pro`** :原计划默认的 `deepseek-chat` 将于 **2026/07/24 弃用** ,已切换为 `deepseek-v4-pro`(base 仍是 `https://api.deepseek.com`,只改 `.env` 的 `LLM_MODEL`)。Phase 0 用真实 ping 验证连通通过。**关键发现:`deepseek-v4-pro` 是「推理型(reasoning)」模型** ——响应里除了最终答案 `content`,还会先吐一段思维链 `reasoning_content`。由此带来四点,后续 Phase 须照办:
+>
+> 1. **token 预算要给足**(Phase 3 循环):否则最终的工具调用 / 答案会被思考过程"饿死"(ping 给 16 token 时 `content` 返回空,就是被 reasoning 吃光了)。
+> 2. **思维链可白嫖成 demo 亮点**(Phase 4):把 `reasoning_content` 喂给前端 `think` 事件,直接可视化模型真实推理过程——正好是前端主场。
+> 3. **🔴 Phase 2 必须先验证 `deepseek-v4-pro` 的 Function Calling(tools)支持**:整个 Agent 靠工具调用驱动,这是命门;推理模型的 FC 行为有时和普通 chat 模型不同。若不支持 / 不稳,退回支持 FC 的模型或换 provider(对应上面 ⚠️ 的"别凭印象锁死一家")。
+> 4. **成本 / 延迟更高**:推理模型每次调用更慢更贵,多步循环会放大——Phase 5 的 token 治理价值随之上升。
+
 ### 2.2 目录结构
 
 ```
@@ -196,6 +203,7 @@ web-agent/
 
   **✅ 验收检查点** :
 
+- [ ] **【命门·先做】用真实调用验证 `deepseek-v4-pro` 支持 Function Calling**:给一组 tools + 一句指令,确认它能返回结构化 `tool_calls`(而非把工具名写进文本)。不支持 / 不稳就立刻换模型或 provider(见 §2.1 实施记录③)
 - [ ] 给模型一个页面观察 + 一句指令(如"点击搜索框输入 react"),模型返回正确的工具调用
 - [ ] Executor 能执行该工具调用,浏览器里真的发生了对应操作
 - [ ] 执行后能拿到新页面的观察(回到 Phase 1 的提取),形成"操作→观察"闭环
