@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sandbox · 搜索</title>
+    <link rel="stylesheet" href="/sandbox/style.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <h1>Sandbox 搜索</h1>
+      <p class="hint">本地受控测试页 —— Agent 开发期对着它跑,排除真实站点的弹窗 / 动态加载 / 反爬干扰。</p>
+      <!-- 语义化:label[for] + input + button,Observer 能算出可访问名称 -->
+      <form class="search" action="/sandbox/results.html" method="get">
+        <div style="flex: 1; min-width: 260px">
+          <label for="q">搜索关键词</label>
+          <input id="q" name="q" type="search" placeholder="输入要搜索的内容,如 react" autocomplete="off" />
+        </div>
+        <button type="submit">搜索</button>
+      </form>
+    </main>
+  </body>
+</html>

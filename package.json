@@ -1,0 +1,25 @@
+{
+  "name": "web-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "自然语言驱动的网页操作智能体 (DOM/可访问性树驱动 + Plan-ReAct Agent 循环)",
+  "scripts": {
+    "dev": "concurrently -n server,web -c green,cyan \"pnpm --filter @web-agent/server dev\" \"pnpm --filter @web-agent/web dev\"",
+    "dev:server": "pnpm --filter @web-agent/server dev",
+    "dev:web": "pnpm --filter @web-agent/web dev",
+    "build": "pnpm --filter @web-agent/web build",
+    "typecheck": "pnpm -r typecheck",
+    "eval": "tsx eval/run.ts",
+    "setup:browser": "pnpm --filter @web-agent/server exec playwright install chromium"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@10.33.0"
+}

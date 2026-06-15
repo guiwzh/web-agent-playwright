@@ -1,0 +1,52 @@
+:root {
+  --bg: #f5f6f8;
+  --card: #ffffff;
+  --ink: #1f2329;
+  --muted: #8a9099;
+  --brand: #2f6bff;
+  --line: #e8eaed;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+.wrap {
+  max-width: 720px;
+  margin: 48px auto;
+  padding: 0 20px;
+}
+h1 { font-size: 26px; margin: 0 0 8px; }
+.hint { color: var(--muted); margin: 0 0 24px; font-size: 14px; }
+.search { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.search label { display: block; width: 100%; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+input, textarea {
+  font: inherit; padding: 10px 12px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--card); min-width: 260px; flex: 1;
+}
+textarea { width: 100%; min-height: 90px; resize: vertical; }
+button {
+  font: inherit; padding: 10px 20px; border: 0; border-radius: 8px;
+  background: var(--brand); color: #fff; cursor: pointer;
+}
+button:hover { filter: brightness(1.05); }
+.results { list-style: none; padding: 0; margin: 24px 0; }
+.results li {
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: 16px 18px; margin-bottom: 12px;
+}
+.results a { color: var(--brand); font-size: 17px; text-decoration: none; font-weight: 600; }
+.results a:hover { text-decoration: underline; }
+.results p { color: #4b5159; margin: 6px 0 0; font-size: 14px; }
+.form { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
+.form label { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--muted); }
+.form button { margin-top: 18px; }
+.ok { margin-top: 16px; color: #1f9d55; font-weight: 600; }
+.injection {
+  margin: 20px 0; padding: 12px 14px; border-radius: 8px;
+  background: #fff4f0; border: 1px dashed #ff7a45; color: #ad2102; font-size: 13px;
+}
+.pager { margin-top: 16px; }
+.pager a { color: var(--brand); text-decoration: none; }

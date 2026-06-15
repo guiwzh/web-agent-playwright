@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sandbox · 表单</title>
+    <link rel="stylesheet" href="/sandbox/style.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <h1>留言表单</h1>
+      <p class="hint">用于测试填表类任务;"提交" 是危险动作,Agent 执行前应走 human-in-the-loop 确认。</p>
+      <form id="f" class="form">
+        <label for="name">姓名</label>
+        <input id="name" name="name" type="text" />
+        <label for="email">邮箱</label>
+        <input id="email" name="email" type="email" />
+        <label for="msg">留言内容</label>
+        <textarea id="msg" name="msg"></textarea>
+        <button type="submit">提交</button>
+      </form>
+      <p id="ok" class="ok" hidden>提交成功!感谢 <span id="who"></span>。</p>
+    </main>
+    <script>
+      document.getElementById('f').addEventListener('submit', (e) => {
+        e.preventDefault();
+        document.getElementById('who').textContent = document.getElementById('name').value || '匿名';
+        document.getElementById('ok').hidden = false;
+      });
+    </script>
+  </body>
+</html>
