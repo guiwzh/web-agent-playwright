@@ -1,16 +1,16 @@
-import express from 'express';
-import cors from 'cors';
-import { config, llmConfigured } from './config.js';
-import { browserRouter } from './routes/browser.js';
-import { llmRouter } from './routes/llm.js';
-import { browserManager } from './browser/manager.js';
+import express from "express";
+import cors from "cors";
+import { config, llmConfigured } from "./config.ts";
+import { browserRouter } from "./routes/browser.js";
+import { llmRouter } from "./routes/llm.js";
+import { browserManager } from "./browser/manager.js";
 
 const app = express();
 app.use(cors({ origin: config.webOrigin }));
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: "2mb" }));
 
 // 健康检查 + 配置自检 (前端据此提示用户是否配了 key)
-app.get('/api/health', (_req, res) => {
+app.get("/api/health", (_req, res) => {
   res.json({
     ok: true,
     llmConfigured: llmConfigured(),
@@ -19,17 +19,21 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-app.use('/api/browser', browserRouter);
-app.use('/api/llm', llmRouter);
+app.use("/api/browser", browserRouter);
+app.use("/api/llm", llmRouter);
 
 // 本地 sandbox 测试页:Playwright 直接访问 http://localhost:PORT/sandbox/*.html
 // (plan §3 Phase 0:对着稳定的本地页开发,避免被真实站点的弹窗/动态加载/反爬干扰)
-app.use('/sandbox', express.static(config.sandboxDir));
+app.use("/sandbox", express.static(config.sandboxDir));
 
 const server = app.listen(config.port, () => {
   console.log(`\n  ▸ Web Agent server  http://localhost:${config.port}`);
-  console.log(`  ▸ sandbox           http://localhost:${config.port}/sandbox/search.html`);
-  console.log(`  ▸ LLM model         ${config.llm.model}  (${llmConfigured() ? '已配置 key' : '⚠ 未配置 key'})`);
+  console.log(
+    `  ▸ sandbox           http://localhost:${config.port}/sandbox/search.html`,
+  );
+  console.log(
+    `  ▸ LLM model         ${config.llm.model}  (${llmConfigured() ? "已配置 key" : "⚠ 未配置 key"})`,
+  );
   console.log(`  ▸ browser headless  ${config.browser.headless}\n`);
 });
 
@@ -38,5 +42,5 @@ async function shutdown() {
   await browserManager.shutdown();
   server.close(() => process.exit(0));
 }
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
