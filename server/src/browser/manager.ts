@@ -23,6 +23,12 @@ class BrowserManager {
       userAgent:
         'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
     });
+    // tsx/esbuild 的 keepNames 会给命名函数注入 __name(...) 辅助;Playwright 把
+    // page.evaluate 的函数序列化进页面执行时,该辅助在页面里不存在 → "__name is not defined"。
+    // 注入一个透传 shim 兜底(用纯字符串,不经 esbuild 转译,避免鸡生蛋问题),
+    // 让所有 page.evaluate(命名函数) 都能跑(observer 及后续 executor 都依赖)。
+    await context.addInitScript('window.__name = window.__name || function (f) { return f; };');
+
     const page = await context.newPage();
     return { context, page };
   }
