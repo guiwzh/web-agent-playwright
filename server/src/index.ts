@@ -3,6 +3,7 @@ import cors from "cors";
 import { config, llmConfigured } from "./config.ts";
 import { browserRouter } from "./routes/browser.js";
 import { llmRouter } from "./routes/llm.js";
+import { agentRouter } from "./routes/agent.js";
 import { browserManager } from "./browser/manager.js";
 
 const app = express();
@@ -21,6 +22,7 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/browser", browserRouter);
 app.use("/api/llm", llmRouter);
+app.use("/api/agent", agentRouter);
 
 // 本地 sandbox 测试页:Playwright 直接访问 http://localhost:PORT/sandbox/*.html
 // (plan §3 Phase 0:对着稳定的本地页开发,避免被真实站点的弹窗/动态加载/反爬干扰)
