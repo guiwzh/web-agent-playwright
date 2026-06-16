@@ -31,3 +31,24 @@ export function buildSingleStepMessages(goal: string, obs: PageObservation): Msg
     { role: 'user', content: `任务:${goal}\n\n${observationToMessage(obs)}\n\n请决定下一步要调用的工具。` },
   ];
 }
+
+/**
+ * Phase 3 循环:Plan + ReAct 结合 (plan §4.3)。
+ * plan 给方向、compactHistory 是压缩后的历史(token 大头治理)、obs 是唯一的"完整观察"。
+ */
+export function buildLoopMessages(goal: string, planSteps: string[], compactHistory: string, obs: PageObservation): Msg[] {
+  const planText = planSteps.length ? planSteps.map((s, i) => `${i + 1}. ${s}`).join('\n') : '(无)';
+  const historyText = compactHistory || '(还没有执行任何步骤)';
+  return [
+    { role: 'system', content: SYSTEM_PROMPT },
+    {
+      role: 'user',
+      content:
+        `任务目标:${goal}\n\n` +
+        `高层计划(仅供参考,可按真实页面调整):\n${planText}\n\n` +
+        `已执行步骤(压缩历史):\n${historyText}\n\n` +
+        `${observationToMessage(obs)}\n\n` +
+        `请根据"当前页面观察"决定下一步要调用的工具;一次只调用一个工具,任务完成时调用 done。`,
+    },
+  ];
+}

@@ -1,13 +1,34 @@
 import { Router } from 'express';
-import type { ToolName } from '@web-agent/shared';
+import type { AgentEvent, ToolName } from '@web-agent/shared';
 import { browserManager, settle } from '../browser/manager.js';
 import { observe } from '../agent/observer.js';
 import { execute } from '../agent/executor.js';
 import { TOOLS, TOOL_NAMES } from '../agent/tools.js';
 import { buildSingleStepMessages } from '../agent/prompt.js';
+import { runAgent } from '../agent/loop.js';
 import { llm } from '../llm/client.js';
 
 export const agentRouter = Router();
+
+/**
+ * Phase 3 测试接口:跑完整 Agent 循环,把所有事件缓冲后一次性返回(非流式)。
+ * Phase 4 会新增 SSE 版 /api/task,复用同一个 runAgent。
+ */
+agentRouter.post('/run', async (req, res) => {
+  const goal = String(req.body?.goal ?? '').trim();
+  const startUrl = req.body?.startUrl ? String(req.body.startUrl) : undefined;
+  if (!goal) {
+    res.status(400).json({ error: '需要 goal' });
+    return;
+  }
+  const events: AgentEvent[] = [];
+  try {
+    const record = await runAgent({ goal, startUrl, emit: (e) => events.push(e) });
+    res.json({ record, events });
+  } catch (e) {
+    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
 
 /**
  * Phase 2 单步接口:open → observe → llm.decide(tools) → execute → 再 observe。
