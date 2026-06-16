@@ -1,3 +1,5 @@
+import type { TaskRecord } from '@web-agent/shared';
+
 export interface HealthResp {
   ok: boolean;
   llmConfigured: boolean;
@@ -5,12 +7,16 @@ export interface HealthResp {
   sandbox: string;
 }
 
-export interface SnapshotResp {
-  url: string;
-  title: string;
-  ariaSnapshot: string;
-  tokens: { ariaSnapshot: number; rawHtml: number };
-  screenshot: string;
+export interface TaskSummary {
+  id: string;
+  goal: string;
+  status: TaskRecord['status'];
+  result?: string;
+  verified?: boolean;
+  steps: number;
+  totalTokens: number;
+  createdAt: number;
+  durationMs?: number;
 }
 
 export async function getHealth(): Promise<HealthResp> {
@@ -18,17 +24,21 @@ export async function getHealth(): Promise<HealthResp> {
   return r.json();
 }
 
-export async function pingLlm(): Promise<{ ok: boolean; model: string; reply?: string; error?: string }> {
-  const r = await fetch('/api/llm/ping');
+export async function getTasks(): Promise<TaskSummary[]> {
+  const r = await fetch('/api/tasks');
   return r.json();
 }
 
-export async function snapshot(url: string): Promise<SnapshotResp> {
-  const r = await fetch('/api/browser/snapshot', {
+export async function getTask(id: string): Promise<TaskRecord> {
+  const r = await fetch(`/api/tasks/${id}`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+export async function confirmAction(taskId: string, approved: boolean): Promise<void> {
+  await fetch(`/api/task/${taskId}/confirm`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify({ approved }),
   });
-  if (!r.ok) throw new Error((await r.json()).error ?? `HTTP ${r.status}`);
-  return r.json();
 }

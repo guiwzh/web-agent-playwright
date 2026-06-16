@@ -30,18 +30,25 @@ export interface RunAgentOptions {
   goal: string;
   startUrl?: string;
   emit: (e: AgentEvent) => void;
+  /** 指定任务 id(SSE 路由用它关联 HITL 确认);不传则自动生成 */
+  id?: string;
   /** 是否在 observe 事件里带截图(SSE 展示用;测试时关掉省体积) */
   screenshots?: boolean;
   /** 客户端断开时让循环及时停下 */
   shouldAbort?: () => boolean;
+  /** human-in-the-loop:危险动作执行前请求确认,返回 false 则跳过该动作 */
+  requestConfirm?: (info: { tool: string; params: Record<string, unknown>; reason: string }) => Promise<boolean>;
 }
 
 const MAX_DONE_REJECTS = 2;
 
+/** 危险动作模式(提交/支付/删除/登录等)—— 命中则走 human-in-the-loop 确认 */
+const DANGER_PATTERN = /(提交|确认|下单|支付|付款|删除|发送|登录|注册|购买|submit|confirm|delete|pay|buy|sign\s?in|log\s?in|register)/i;
+
 export async function runAgent(opts: RunAgentOptions): Promise<TaskRecord> {
   const { goal, startUrl, emit } = opts;
   const record: TaskRecord = {
-    id: nanoid(),
+    id: opts.id ?? nanoid(),
     goal,
     startUrl,
     status: 'running',
@@ -138,6 +145,20 @@ export async function runAgent(opts: RunAgentOptions): Promise<TaskRecord> {
       emit({ type: 'action', data: { tool: call.name, params: call.args } });
       const sig = `${call.name}:${JSON.stringify(call.args)}`;
       actionSignatures.push(sig);
+
+      // human-in-the-loop:危险动作(提交/支付/删除…)执行前请求确认
+      const danger = dangerOf(call, obs.elements);
+      if (danger && config.agent.enableHitl && opts.requestConfirm) {
+        const approved = await opts.requestConfirm({ tool: call.name, params: call.args, reason: danger });
+        if (!approved) {
+          const skipped = { ok: false as const, detail: `用户拒绝执行该操作(${danger}),已跳过` };
+          emit({ type: 'result', data: skipped });
+          memory.push({ step: step + 1, tool: call.name, params: call.args, result: skipped });
+          step++;
+          continue;
+        }
+      }
+
       const result = await execute(page, { tool: call.name as ToolName, params: call.args });
       emit({ type: 'result', data: result });
 
@@ -213,4 +234,16 @@ function parseYesNo(text: string): boolean | null {
   const no = t.lastIndexOf('NO');
   if (yes === -1 && no === -1) return null;
   return yes >= no;
+}
+
+/**
+ * 判断一个动作是否"危险"(需 HITL 确认);返回原因字符串,否则空串。
+ * 只盯"点击危险按钮(提交/支付/删除/登录…)"——搜索框回车这类不算,避免每次搜索都打断。
+ */
+function dangerOf(call: { name: string; args: Record<string, unknown> }, elements: { ref: string; name: string }[]): string {
+  if (call.name === 'click') {
+    const el = elements.find((e) => e.ref === String(call.args.ref));
+    if (el && DANGER_PATTERN.test(el.name)) return `点击「${el.name}」可能提交/执行敏感操作`;
+  }
+  return '';
 }

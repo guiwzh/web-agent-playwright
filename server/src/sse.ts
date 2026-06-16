@@ -8,13 +8,14 @@ import type { AgentEvent } from '@web-agent/shared';
 export class SseChannel {
   private closed = false;
 
-  constructor(private res: Response) {
+  constructor(private res: Response, extraHeaders: Record<string, string> = {}) {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
       // 关键:关掉 nginx/代理缓冲,否则事件会被攒着一次性吐出,失去 "实时" 意义
       'X-Accel-Buffering': 'no',
+      ...extraHeaders,
     });
     // 立刻发一个注释行,促使部分代理 flush 响应头
     res.write(': connected\n\n');

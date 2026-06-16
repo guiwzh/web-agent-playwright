@@ -40,7 +40,8 @@ async function runTask(baseUrl: string, task: Task): Promise<RunResult> {
   const res = await fetch(`${baseUrl}/api/task`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ goal: task.goal, startUrl: task.startUrl }),
+    // autoConfirm:跑分无人值守,自动批准 HITL 危险动作(UI 里才走人工确认)
+    body: JSON.stringify({ goal: task.goal, startUrl: task.startUrl, autoConfirm: true }),
   });
   if (!res.ok || !res.body) {
     return { id: task.id, category: task.category, ok: false, steps: 0, tokens: 0, result: '', reason: `HTTP ${res.status}` };
