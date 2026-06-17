@@ -56,6 +56,8 @@ export interface ToolResult {
   detail: string;
   /** 区分 "页面问题" vs "模型理解错" —— 容错时用 (plan §5) */
   errorKind?: 'element-not-found' | 'timeout' | 'navigation' | 'bad-args' | 'unknown';
+  /** 本次工具内部消耗的 LLM token (目前仅 extract 是抽取式 LLM 调用);用于诚实的总量统计 */
+  llmTokens?: number;
 }
 
 // ───────────────────────── SSE 事件契约 (plan §4.4) ─────────────────────────

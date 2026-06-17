@@ -6,7 +6,7 @@ import { llm } from '../llm/client.js';
  * 作用是"给方向",不是死命令 —— 循环里会按真实页面动态调整(ReAct)。
  * 所以即便计划粗糙也无妨;解析失败就退回"计划 = 目标本身"。
  */
-export async function plan(goal: string): Promise<string[]> {
+export async function plan(goal: string): Promise<{ steps: string[]; tokens: number }> {
   try {
     const r = await llm.raw.chat.completions.create({
       model: llm.model,
@@ -22,14 +22,16 @@ export async function plan(goal: string): Promise<string[]> {
       ],
       max_tokens: 500,
     });
+    const tokens = (r.usage?.prompt_tokens ?? 0) + (r.usage?.completion_tokens ?? 0);
     const msg = r.choices[0]?.message as { content?: string; reasoning_content?: string } | undefined;
     const text = msg?.content?.trim() || msg?.reasoning_content?.trim() || '';
     const arr = extractJsonArray(text);
-    if (arr && arr.length) return arr.slice(0, 6).map((s) => String(s));
+    if (arr && arr.length) return { steps: arr.slice(0, 6).map((s) => String(s)), tokens };
+    return { steps: [goal], tokens };
   } catch {
     /* 规划失败不致命,走兜底 */
+    return { steps: [goal], tokens: 0 };
   }
-  return [goal];
 }
 
 function extractJsonArray(text: string): unknown[] | null {

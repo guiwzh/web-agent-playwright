@@ -16,6 +16,8 @@ import { llm } from '../llm/client.js';
  */
 
 const ACTION_TIMEOUT = 8000;
+/** extract 喂给模型的正文上限(字符)。决策观察很精简,只有"读页面"这步才吃这么多。 */
+const EXTRACT_TEXT_LIMIT = 15000;
 
 function byRef(page: Page, ref: string): Locator {
   return page.locator(`[${REF_ATTR}="${ref}"]`);
@@ -46,7 +48,12 @@ export async function execute(page: Page, call: ToolCall): Promise<ToolResult> {
 
 async function doNavigate(page: Page, url: string): Promise<ToolResult> {
   if (!/^https?:\/\//i.test(url)) return { ok: false, detail: `非法 URL:${url}`, errorKind: 'bad-args' };
-  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+  try {
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+  } catch {
+    // 瞬时网络/超时:容错重试一次,仍失败则交给 classify 上报 navigation 错误
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+  }
   await settle(page);
   return { ok: true, detail: `已打开 ${url}` };
 }
@@ -86,9 +93,17 @@ async function doScroll(page: Page, direction: 'up' | 'down'): Promise<ToolResul
  */
 async function doExtract(page: Page, query: string): Promise<ToolResult> {
   if (!query) return { ok: false, detail: '缺少 query', errorKind: 'bad-args' };
-  const fullText = (await page.evaluate(() => document.body?.innerText ?? '')).replace(/\s+\n/g, '\n').trim().slice(0, 6000);
-  const answer = await llm.extract(fullText, query);
-  return { ok: true, detail: answer };
+  // 只取正文区(main/article),丢掉左侧导航/侧边栏/页脚等噪声 —— 长文档站点尤其关键
+  const raw = await page.evaluate(() => {
+    const main = document.querySelector('main, article, [role="main"]') as HTMLElement | null;
+    return (main ?? document.body)?.innerText ?? '';
+  });
+  const cleaned = raw.replace(/\n{3,}/g, '\n\n').trim();
+  const text = cleaned.slice(0, EXTRACT_TEXT_LIMIT);
+  const { text: answer, tokens } = await llm.extract(text, query);
+  // 正文被截断时告知模型,它可据此 scroll 或换更聚焦的 query
+  const note = cleaned.length > EXTRACT_TEXT_LIMIT ? `(注:正文过长,仅抽取了前 ${EXTRACT_TEXT_LIMIT} 字符)` : '';
+  return { ok: true, detail: answer + (note ? `\n${note}` : ''), llmTokens: tokens };
 }
 
 /** 把异常分类成可反馈给模型的错误 —— 区分"页面问题"和别的(plan §5 容错) */

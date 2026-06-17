@@ -63,7 +63,9 @@ export async function runAgent(opts: RunAgentOptions): Promise<TaskRecord> {
 
   try {
     // 1) 规划:目标 → 高层计划
-    record.plan = await makePlan(goal);
+    const planResult = await makePlan(goal);
+    record.plan = planResult.steps;
+    cumulativeTokens += planResult.tokens;
     emit({ type: 'plan', data: { steps: record.plan } });
 
     if (startUrl) {
@@ -127,7 +129,9 @@ export async function runAgent(opts: RunAgentOptions): Promise<TaskRecord> {
           emit({ type: 'done', data: { result, steps: step + 1, verified: false } });
           break;
         }
-        if (await verifyDone(goal, result)) {
+        const verify = await verifyDone(goal, result);
+        cumulativeTokens += verify.tokens;
+        if (verify.ok) {
           record.status = 'done';
           record.result = result;
           record.verified = true;
@@ -160,6 +164,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<TaskRecord> {
       }
 
       const result = await execute(page, { tool: call.name as ToolName, params: call.args });
+      cumulativeTokens += result.llmTokens ?? 0; // extract 等工具内部的 LLM 消耗也要计入
       emit({ type: 'result', data: result });
 
       memory.push({ step: step + 1, tool: call.name, params: call.args, result });
@@ -174,8 +179,12 @@ export async function runAgent(opts: RunAgentOptions): Promise<TaskRecord> {
         durationMs: Date.now() - t0,
       });
 
-      // e) 循环保护:同一动作出现 ≥3 次 → 判定卡死
-      if (actionSignatures.filter((s) => s === sig).length >= 3) {
+      // e) 循环保护:
+      //   ① 完全相同的动作出现 ≥3 次 → 卡死
+      //   ② 同一工具连续调用 ≥4 次(参数略不同也算,如反复 extract 同一页)→ 卡死
+      const exactRepeat = actionSignatures.filter((s) => s === sig).length >= 3;
+      const sameToolStreak = actionSignatures.slice(-4).every((s) => s.startsWith(`${call.name}:`)) && actionSignatures.length >= 4;
+      if (exactRepeat || sameToolStreak) {
         record.status = 'failed';
         record.error = '检测到重复动作(可能卡死)';
         emit({ type: 'error', data: { message: '检测到重复动作,终止以防死循环' } });
@@ -208,7 +217,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<TaskRecord> {
  * 模型提前收工 / 谎报完成是 Agent 经典失败模式,这里轻量拦一道。
  * 已知局限:仍是模型判模型,模糊时默认放行以免死循环 —— 面试要诚实说明。
  */
-async function verifyDone(goal: string, result: string): Promise<boolean> {
+async function verifyDone(goal: string, result: string): Promise<{ ok: boolean; tokens: number }> {
   try {
     const r = await llm.raw.chat.completions.create({
       model: llm.model,
@@ -218,12 +227,14 @@ async function verifyDone(goal: string, result: string): Promise<boolean> {
       ],
       max_tokens: 600,
     });
+    const tokens = (r.usage?.prompt_tokens ?? 0) + (r.usage?.completion_tokens ?? 0);
     const msg = r.choices[0]?.message as { content?: string; reasoning_content?: string } | undefined;
     // 关键:优先看最终 content(裁决),只有 content 没给结论时才退回 reasoning_content。
     // 否则思维链里的"可能不行…"会污染判断,导致误拒正确答案。
-    return parseYesNo(msg?.content ?? '') ?? parseYesNo(msg?.reasoning_content ?? '') ?? true;
+    const ok = parseYesNo(msg?.content ?? '') ?? parseYesNo(msg?.reasoning_content ?? '') ?? true;
+    return { ok, tokens };
   } catch {
-    return true; // 校验本身出错不阻塞
+    return { ok: true, tokens: 0 }; // 校验本身出错不阻塞
   }
 }
 
