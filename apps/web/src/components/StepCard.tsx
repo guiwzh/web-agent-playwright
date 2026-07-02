@@ -1,3 +1,4 @@
+import { memo, useEffect, useRef } from 'react';
 import { Card, Tag, Typography, Space } from 'antd';
 import { CheckCircleFilled, CloseCircleFilled, BulbOutlined } from '@ant-design/icons';
 import type { StepView } from '../hooks/useAgentStream';
@@ -13,8 +14,20 @@ const TOOL_COLOR: Record<string, string> = {
   done: 'green',
 };
 
-export function StepCard({ step }: { step: StepView }) {
+/**
+ * 一步的卡片。memo 是流式渲染下的关键:think delta 每秒可到几十次 dispatch,
+ * reducer 只替换最后一步的对象、其余步骤引用不变 —— memo 让历史卡片全部跳过重渲染,
+ * 每次真正重渲的只有正在打字的那一张。
+ */
+export const StepCard = memo(function StepCard({ step, live = false }: { step: StepView; live?: boolean }) {
   const tool = step.action?.tool;
+  // 动作还没定 = 思维链还在流式生成 → 打字机视图(自动滚到最新);定格后换成可折叠段落
+  const streaming = live && !step.action;
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (streaming && boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight;
+  }, [streaming, step.reasoning]);
+
   return (
     <Card size="small" style={{ marginBottom: 10 }} styles={{ body: { padding: 12 } }}>
       <Space align="center" style={{ marginBottom: 6 }} wrap>
@@ -29,16 +42,34 @@ export function StepCard({ step }: { step: StepView }) {
           ))}
       </Space>
 
-      {step.reasoning && (
-        <Paragraph
-          type="secondary"
-          style={{ marginBottom: 8, fontSize: 13 }}
-          ellipsis={{ rows: 2, expandable: true, symbol: '展开思考' }}
-        >
-          <BulbOutlined style={{ marginRight: 6, color: '#faad14' }} />
-          {step.reasoning}
-        </Paragraph>
-      )}
+      {step.reasoning &&
+        (streaming ? (
+          <div
+            ref={boxRef}
+            style={{
+              maxHeight: 132,
+              overflowY: 'auto',
+              marginBottom: 8,
+              fontSize: 13,
+              color: 'rgba(0,0,0,0.45)',
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
+            }}
+          >
+            <BulbOutlined style={{ marginRight: 6, color: '#faad14' }} />
+            {step.reasoning}
+            <span style={{ color: '#faad14' }}>▍</span>
+          </div>
+        ) : (
+          <Paragraph
+            type="secondary"
+            style={{ marginBottom: 8, fontSize: 13 }}
+            ellipsis={{ rows: 2, expandable: true, symbol: '展开思考' }}
+          >
+            <BulbOutlined style={{ marginRight: 6, color: '#faad14' }} />
+            {step.reasoning}
+          </Paragraph>
+        ))}
 
       {step.action && (
         <div style={{ fontSize: 13, marginBottom: 4 }}>
@@ -65,4 +96,4 @@ export function StepCard({ step }: { step: StepView }) {
       )}
     </Card>
   );
-}
+});

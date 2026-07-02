@@ -1,4 +1,5 @@
 import OpenAI from 'openai';
+import { estimateTokens } from '@web-agent/shared';
 import { config, llmConfigured } from '../config.js';
 
 /**
@@ -43,13 +44,18 @@ class LlmClient {
   /**
    * 决策调用 (Phase 2/3 核心):给 messages + tools,拿回模型选择的工具调用。
    * 返回结构化 tool_calls(而非文本)——这正是 "支持 Function Calling" 的判定。
-   * 同时回传 reasoning_content(推理型模型的思维链)和 token 用量。
+   *
+   * 流式:推理模型思考可达几十秒,非流式会让前端"卡住→整段蹦出"。这里开 stream,
+   * reasoning_content 的每个 delta 通过 onReasoningDelta 实时回调(loop 转成 SSE think 事件,
+   * 前端打字机渲染);tool_calls 按 index 增量拼装,流结束后整体解析。
    */
   async decide(opts: {
     messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[];
     tools: OpenAI.Chat.Completions.ChatCompletionTool[];
     toolChoice?: 'auto' | 'required';
     maxTokens?: number;
+    /** 思维链增量回调(可选;不传则只在返回值里拿完整 reasoning) */
+    onReasoningDelta?: (text: string) => void;
   }): Promise<{
     toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>;
     reasoning: string;
@@ -57,25 +63,49 @@ class LlmClient {
     promptTokens: number;
     completionTokens: number;
   }> {
-    const r = await this.client.chat.completions.create({
+    const stream = await this.client.chat.completions.create({
       model: this.model,
       messages: opts.messages,
       tools: opts.tools,
       tool_choice: opts.toolChoice ?? 'auto',
       max_tokens: opts.maxTokens ?? 1024,
+      stream: true,
+      // 让最后一个 chunk 携带 usage(OpenAI 兼容协议;DeepSeek 支持)
+      stream_options: { include_usage: true },
     });
-    const msg = r.choices[0]?.message as
-      | (OpenAI.Chat.Completions.ChatCompletionMessage & { reasoning_content?: string })
-      | undefined;
-    const toolCalls = (msg?.tool_calls ?? [])
-      .filter((tc) => tc.type === 'function')
-      .map((tc) => ({ id: tc.id, name: tc.function.name, args: safeParse(tc.function.arguments) }));
+
+    let reasoning = '';
+    let content = '';
+    // tool_calls 流式分片按 index 归并:name 先到、arguments 分多片追加
+    const calls: Array<{ id: string; name: string; args: string }> = [];
+    let usage: OpenAI.CompletionUsage | undefined;
+
+    for await (const chunk of stream) {
+      if (chunk.usage) usage = chunk.usage;
+      const delta = chunk.choices[0]?.delta as
+        | (OpenAI.Chat.Completions.ChatCompletionChunk.Choice.Delta & { reasoning_content?: string })
+        | undefined;
+      if (!delta) continue;
+      if (delta.reasoning_content) {
+        reasoning += delta.reasoning_content;
+        opts.onReasoningDelta?.(delta.reasoning_content);
+      }
+      if (delta.content) content += delta.content;
+      for (const tc of delta.tool_calls ?? []) {
+        const slot = (calls[tc.index] ??= { id: '', name: '', args: '' });
+        if (tc.id) slot.id = tc.id;
+        if (tc.function?.name) slot.name += tc.function.name;
+        if (tc.function?.arguments) slot.args += tc.function.arguments;
+      }
+    }
+
     return {
-      toolCalls,
-      reasoning: msg?.reasoning_content?.trim() ?? '',
-      content: msg?.content?.trim() ?? '',
-      promptTokens: r.usage?.prompt_tokens ?? 0,
-      completionTokens: r.usage?.completion_tokens ?? 0,
+      toolCalls: calls.filter((c) => c.name).map((c) => ({ id: c.id, name: c.name, args: safeParse(c.args) })),
+      reasoning: reasoning.trim(),
+      content: content.trim(),
+      // 个别 provider 不回流式 usage 时退回字符估算,保证 token 曲线不断档(口径:估算)
+      promptTokens: usage?.prompt_tokens ?? estimateTokens(JSON.stringify(opts.messages)),
+      completionTokens: usage?.completion_tokens ?? estimateTokens(reasoning + content),
     };
   }
 

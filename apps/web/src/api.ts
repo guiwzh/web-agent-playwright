@@ -35,6 +35,12 @@ export async function getTask(id: string): Promise<TaskRecord> {
   return r.json();
 }
 
+/** 显式停止任务(任务与连接已解耦,关页面/断网不再中止任务,停止必须走这里) */
+export async function stopTask(taskId: string): Promise<boolean> {
+  const r = await fetch(`/api/task/${taskId}/stop`, { method: 'POST' });
+  return r.ok;
+}
+
 export async function confirmAction(taskId: string, approved: boolean): Promise<void> {
   await fetch(`/api/task/${taskId}/confirm`, {
     method: 'POST',

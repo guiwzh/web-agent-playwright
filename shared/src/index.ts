@@ -76,6 +76,7 @@ export type AgentEvent =
         screenshot?: string;
       };
     }
+  /** 增量语义:reasoning 是流式思维链的一小段 delta,前端按序追加到当前步骤(打字机) */
   | { type: 'think'; data: { reasoning: string } }
   | { type: 'action'; data: { tool: string; params: Record<string, unknown> } }
   | { type: 'result'; data: ToolResult }
@@ -84,6 +85,8 @@ export type AgentEvent =
   /** token 随步数增长曲线 (循环历史治理的证据数据) */
   | { type: 'token'; data: { step: number; promptTokens: number; cumulative: number } }
   | { type: 'done'; data: { result: string; steps: number; verified: boolean } }
+  /** 用户主动停止 (POST /api/task/:id/stop) —— 与 error 区分,前端展示为"已中止" */
+  | { type: 'aborted'; data: { message: string } }
   | { type: 'error'; data: { message: string } };
 
 export type AgentEventType = AgentEvent['type'];

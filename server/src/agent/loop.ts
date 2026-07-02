@@ -103,16 +103,26 @@ export async function runAgent(opts: RunAgentOptions): Promise<TaskRecord> {
 
       // b) 决策:plan + 压缩历史 + 当前观察
       const t0 = Date.now();
-      const decision = await llm.decide({ messages: buildLoopMessages(goal, record.plan, memory.compact(), obs), tools: TOOLS });
+      const decision = await llm.decide({
+        messages: buildLoopMessages(goal, record.plan, memory.compact(), obs),
+        tools: TOOLS,
+        // 思维链 delta 实时推给前端(SSE think 事件),打字机渲染;完整 reasoning 仍留在 decision 里进 trace
+        onReasoningDelta: (t) => emit({ type: 'think', data: { reasoning: t } }),
+      });
       cumulativeTokens += decision.promptTokens + decision.completionTokens;
       emit({ type: 'token', data: { step: step + 1, promptTokens: decision.promptTokens, cumulative: cumulativeTokens } });
-      if (decision.reasoning) emit({ type: 'think', data: { reasoning: decision.reasoning } });
+      // 决策一次可长达几十秒,期间用户可能已请求停止 —— 执行动作前再查一次
+      if (opts.shouldAbort?.()) {
+        record.status = 'aborted';
+        break;
+      }
 
       const call = decision.toolCalls[0];
 
       // 模型没调工具:记一笔并继续(下轮再催它用工具)
       if (!call) {
-        if (decision.content) emit({ type: 'think', data: { reasoning: decision.content } });
+        // think 是追加语义,补个换行和前面的思维链隔开
+        if (decision.content) emit({ type: 'think', data: { reasoning: `\n${decision.content}` } });
         memory.push({ step: step + 1, tool: '(none)', params: {}, result: { ok: false, detail: '未调用任何工具;必须通过工具行动' } });
         step++;
         continue;
@@ -193,7 +203,9 @@ export async function runAgent(opts: RunAgentOptions): Promise<TaskRecord> {
       step++;
     }
 
-    if (record.status === 'running') {
+    if (record.status === 'aborted') {
+      emit({ type: 'aborted', data: { message: '任务已被用户停止' } });
+    } else if (record.status === 'running') {
       record.status = 'failed';
       record.error = `达到最大步数 ${config.agent.maxSteps}`;
       emit({ type: 'error', data: { message: `达到最大步数 ${config.agent.maxSteps},终止` } });

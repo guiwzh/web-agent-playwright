@@ -6,7 +6,14 @@ const { Text } = Typography;
 
 /** "AI 此刻看到的页面" —— 取最近一次带截图的观察。截图仅供展示,不进模型 prompt。 */
 export function BrowserView({ steps }: { steps: StepView[] }) {
-  const latest = [...steps].reverse().find((s) => s.screenshot);
+  // 从尾部找,不复制数组(流式 think 下这个组件每秒重渲多次)
+  let latest: StepView | undefined;
+  for (let i = steps.length - 1; i >= 0; i--) {
+    if (steps[i].screenshot) {
+      latest = steps[i];
+      break;
+    }
+  }
   const reduction =
     latest?.rawTokenEstimate && latest.tokenEstimate
       ? (latest.rawTokenEstimate / latest.tokenEstimate).toFixed(1)

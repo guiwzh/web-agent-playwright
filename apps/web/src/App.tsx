@@ -105,6 +105,7 @@ export default function App() {
                   </Button>
                 )}
                 <Tag color={statusTag.color}>{statusTag.text}</Tag>
+                {state.reconnecting && <Tag color="orange">连接断开,重连中…(任务仍在后台执行)</Tag>}
                 {state.totalTokens > 0 && <Text type="secondary">累计 {state.totalTokens} token</Text>}
               </Space>
               {health && !health.llmConfigured && (
@@ -147,7 +148,9 @@ export default function App() {
               {state.steps.length === 0 ? (
                 <Empty description="输入任务并点击「运行」,执行过程会在这里实时出现" />
               ) : (
-                state.steps.map((s) => <StepCard key={s.index} step={s} />)
+                state.steps.map((s, i) => (
+                  <StepCard key={s.index} step={s} live={running && i === state.steps.length - 1} />
+                ))
               )}
             </div>
           </Col>
